@@ -9,6 +9,15 @@ new `[x.y.z]` section dated today, then `git tag vx.y.z`.
 
 ## [Unreleased]
 
+### Changed
+
+- **CI: bump Node-based `actions/*` to v7** (`checkout` v4→v7,
+  `setup-python` v5→v7, `upload-artifact` v4→v7) across all workflows, clearing
+  the "Node.js 20 is deprecated … forced to run on Node.js 24" runner warning.
+  Our usage (`fetch-depth`, `python-version`/`cache`, `name`/`path`/
+  `if-no-files-found`) is unchanged across these majors. The `docker/*` actions
+  were not affected (not Node-20) and are left as-is.
+
 ## [0.9.1] - 2026-12-08
 
 ### Added
