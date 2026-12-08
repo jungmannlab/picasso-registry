@@ -1,0 +1,97 @@
+name: macOS Admin Installer
+
+# Builds the laptop-side admin console (picasso_registry.admin.qt) into a
+# self-contained, UNSIGNED macOS .app wrapped in a .dmg, for Apple Silicon.
+#
+# This is a client-only desktop build — it does NOT touch the registry service
+# or its required unit-test gate. It runs only on demand (workflow_dispatch) or
+# when a release tag is pushed, so it never spends macOS runner minutes on
+# ordinary PRs.
+#
+# The .dmg is UNSIGNED: macOS Gatekeeper will quarantine it. First launch,
+# right-click the app → Open (once), or strip the quarantine flag:
+#     xattr -dr com.apple.quarantine "/Applications/Picasso Registry Admin.app"
+# For a clean double-click install, notarization (Apple Developer ID) would be a
+# follow-up — see packaging/macos/README.md.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # attach the .dmg to the GitHub Release on tag builds
+
+jobs:
+  build:
+    # macos-latest is Apple Silicon (arm64); the bundle is native arm64.
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # setuptools-scm needs tags/history for the version
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install admin console + PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[admin]" pyinstaller
+
+      - name: Resolve version
+        id: ver
+        run: |
+          VERSION=$(python -c "from importlib.metadata import version; print(version('picasso-registry'))")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # Filesystem-safe variant for the .dmg name (drop the +local part).
+          echo "safe=${VERSION%%+*}" >> "$GITHUB_OUTPUT"
+          echo "Building admin console $VERSION"
+
+      - name: Build .app bundle
+        env:
+          PR_ADMIN_VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          pyinstaller --clean --noconfirm \
+            packaging/macos/picasso-registry-admin.spec
+
+      - name: Package .dmg
+        id: dmg
+        run: |
+          set -euo pipefail
+          APP="dist/Picasso Registry Admin.app"
+          DMG="dist/PicassoRegistryAdmin-${{ steps.ver.outputs.safe }}-arm64.dmg"
+          STAGE="$(mktemp -d)/dmg"
+          mkdir -p "$STAGE"
+          cp -R "$APP" "$STAGE/"
+          ln -s /Applications "$STAGE/Applications" # drag-to-install layout
+          hdiutil create -volname "Picasso Registry Admin" \
+            -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+          echo "path=$DMG" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$DMG")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dmg.outputs.name }}
+          path: ${{ steps.dmg.outputs.path }}
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          DMG: ${{ steps.dmg.outputs.path }}
+        run: |
+          # The release may already exist (human-cut) or not (tag-only push);
+          # create-or-upload covers both.
+          gh release upload "$TAG" "$DMG" --clobber \
+            || gh release create "$TAG" --title "$TAG" \
+                 --notes "Automated build." "$DMG"

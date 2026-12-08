@@ -9,6 +9,19 @@ new `[x.y.z]` section dated today, then `git tag vx.y.z`.
 
 ## [Unreleased]
 
+### Added
+
+- **macOS installer for the admin console (CI-built, Apple Silicon).** A new
+  `macOS Admin Installer` workflow bundles the PyQt6 admin GUI
+  (`picasso_registry.admin.qt`) into a self-contained `.app` via PyInstaller and
+  wraps it in a `.dmg`, so the console can live in `/Applications` instead of
+  `picasso-registry-admin-gui` from a shell. Runs on demand
+  (`workflow_dispatch`) and on `vX.Y.Z` tags (attaches the `.dmg` to the
+  Release). The build is **unsigned** — first launch needs a one-time Gatekeeper
+  right-click-Open / quarantine strip; notarization is a documented follow-up.
+  Packaging lives in `packaging/macos/` (PyInstaller spec + launcher + README).
+  Client-only; does not touch the registry service or its unit-test gate.
+
 ## [0.9.0] - 2026-11-05
 
 ### Changed
