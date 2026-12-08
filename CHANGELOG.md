@@ -9,6 +9,8 @@ new `[x.y.z]` section dated today, then `git tag vx.y.z`.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-08
+
 ### Added
 
 - **macOS installer for the admin console (CI-built, Apple Silicon).** A new
