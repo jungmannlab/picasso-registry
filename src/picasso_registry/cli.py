@@ -40,6 +40,15 @@ def main(argv: list[str] | None = None) -> None:
         elif arg.startswith("--env-file="):
             explicit = arg.split("=", 1)[1]
     from .tokens import load_env_file
+    from .auth import DEFAULT_TOKENS_ENV
+
+    import os
+
+    # Snapshot whether the token map came from the *real* process env BEFORE we
+    # load the .env — load_env_file pulls the file's token map into os.environ,
+    # which would otherwise masquerade as a process-env map and disable the
+    # SIGHUP live-reload (app.main's prefer_env). See app.main for the full why.
+    tokens_from_process_env = os.environ.get(DEFAULT_TOKENS_ENV) is not None
 
     try:
         load_env_file(explicit)
@@ -53,4 +62,4 @@ def main(argv: list[str] | None = None) -> None:
         # map as a clean one-line error instead of a traceback.
         raise SystemExit(f"invalid PAINT_REGISTRY_TOKENS: {exc}")
 
-    serve(argv)
+    serve(argv, tokens_from_process_env=tokens_from_process_env)

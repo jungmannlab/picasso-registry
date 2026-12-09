@@ -685,7 +685,11 @@ def install_auth_reload(
     return True
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(
+    argv: list[str] | None = None,
+    *,
+    tokens_from_process_env: bool | None = None,
+) -> None:
     """Console entry point: run the service under uvicorn.
 
     Host / port / DB URL / reload are configurable via CLI flags or the
@@ -724,7 +728,18 @@ def main(argv: list[str] | None = None) -> None:
     # whether the *process env* supplied the token map decides SIGHUP-reload
     # precedence, and a .env-supplied DB URL must rebind the import-time
     # engine below.
-    tokens_from_process_env = os.environ.get(DEFAULT_TOKENS_ENV) is not None
+    #
+    # The caller may pass ``tokens_from_process_env`` explicitly: the ``cli``
+    # entry point loads the .env (incl. the token map) into ``os.environ``
+    # *before* calling us, so our own snapshot here would see those file-sourced
+    # tokens and wrongly conclude the process env owns the map — pinning
+    # ``prefer_env=True`` and making SIGHUP re-read the stale env instead of the
+    # (rotated) file. ``cli`` therefore snapshots the TRUE pre-.env state and
+    # hands it in; only a direct ``app.main`` caller falls back to computing it.
+    if tokens_from_process_env is None:
+        tokens_from_process_env = (
+            os.environ.get(DEFAULT_TOKENS_ENV) is not None
+        )
     url_before = os.environ.get("PAINT_REGISTRY_URL")
 
     # The other flags read their env-var defaults at parser construction, so
