@@ -9,6 +9,14 @@ new `[x.y.z]` section dated today, then `git tag vx.y.z`.
 
 ## [Unreleased]
 
+### Changed
+
+- **CI: bump `docker/*` actions off Node 20** (`build-push-action` v6→v7,
+  `setup-buildx-action` v3→v4, `login-action` v3→v4, `metadata-action` v5→v6)
+  in `docker-image.yml`, clearing the remaining "Node.js 20 is deprecated"
+  runner warning (the `actions/*` half was bumped in 0.9.2). Standard
+  build/push/login/metadata inputs are unchanged across these majors.
+
 ## [0.9.2] - 2026-12-09
 
 ### Fixed
