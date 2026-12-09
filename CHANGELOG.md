@@ -9,6 +9,22 @@ new `[x.y.z]` section dated today, then `git tag vx.y.z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Token live-reload (SIGHUP) now actually applies on the console-script /
+  Docker deployment.** `cli.main` loads the `.env` (including the token map)
+  into `os.environ` before handing off to `app.main`, so `app.main`'s own
+  "did the process env supply the tokens?" snapshot saw the *file*-sourced map
+  and pinned `prefer_env=True` — SIGHUP then re-read the stale process env
+  instead of the rotated file. Net effect on every normal deployment (mibweather
+  included): **`picasso-registry token add/rotate/revoke` were silently not
+  applied live** — a rotated token was rejected and the old one kept working
+  until a full container restart. `cli.main` now snapshots the *true* pre-`.env`
+  state and passes it to `app.main` (new keyword-only `tokens_from_process_env`
+  arg), so the reload reads the file. Regression test exercises the real
+  `cli.main` → SIGHUP path. (A genuine process-env token map — e.g. a systemd
+  `Environment=` — still wins, unchanged.)
+
 ### Changed
 
 - **CI: bump Node-based `actions/*` to v7** (`checkout` v4→v7,

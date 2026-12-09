@@ -113,6 +113,57 @@ def test_env_file_db_url_rebinds_engine(monkeypatch, tmp_path):
         os.environ.pop("PAINT_REGISTRY_URL", None)  # load_dotenv set it
 
 
+def test_cli_env_file_tokens_live_reload_on_sighup(monkeypatch, tmp_path):
+    """Regression: a token rotated in the .env must take effect on SIGHUP when
+    the service is launched via the real ``cli`` entry point (the console
+    script / Docker CMD).
+
+    ``cli.main`` loads the .env into os.environ *before* ``app.main`` runs, so
+    app.main's own "did the process env supply tokens?" snapshot saw the
+    file-sourced map and pinned ``prefer_env=True`` — SIGHUP then re-read the
+    stale env instead of the rotated file, so every token add/rotate/revoke was
+    silently ignored until a full restart. cli.main must hand app.main the TRUE
+    pre-.env snapshot so the reload reads the file.
+    """
+    import os
+    import signal
+
+    from picasso_registry import cli as cli_mod
+    from picasso_registry.tokens import _read_map, token_cli
+
+    _stub_uvicorn(monkeypatch)
+    monkeypatch.delenv("PAINT_REGISTRY_TOKENS", raising=False)  # file, not env
+    env_file = str(tmp_path / ".env")
+    token_cli(
+        ["add", "--scope", "read", "--label", "dash", "--env-file", env_file]
+    )
+    ((old_token, _),) = _read_map(env_file).items()
+
+    original = signal.getsignal(signal.SIGHUP)
+    saved_auth = app_mod.app.state.auth
+    try:
+        # Launch through the console-script entry (cli.main), loopback bind.
+        cli_mod.main(
+            ["--host", "127.0.0.1", "--port", "0", "--env-file", env_file]
+        )
+        assert app_mod.app.state.auth.resolve(old_token) is not None
+
+        # Rotate the token on disk, then fire the SIGHUP handler cli wired up.
+        token_cli(["rotate", "--label", "dash", "--env-file", env_file])
+        ((new_token, _),) = _read_map(env_file).items()
+        assert new_token != old_token
+        handler = signal.getsignal(signal.SIGHUP)
+        handler(signal.SIGHUP, None)
+
+        served = app_mod.app.state.auth
+        assert served.resolve(new_token) is not None  # new token now accepted
+        assert served.resolve(old_token) is None  # old token revoked live
+    finally:
+        signal.signal(signal.SIGHUP, original)
+        app_mod.app.state.auth = saved_auth
+        os.environ.pop("PAINT_REGISTRY_TOKENS", None)  # load_dotenv set it
+
+
 def test_malformed_env_file_tokens_is_clean_usage_error(monkeypatch, tmp_path):
     """A garbage token map from the .env must exit like a bad flag (usage
     error), not a raw ValueError traceback."""
