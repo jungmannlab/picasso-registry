@@ -9,6 +9,8 @@ new `[x.y.z]` section dated today, then `git tag vx.y.z`.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-09
+
 ### Fixed
 
 - **Token live-reload (SIGHUP) now actually applies on the console-script /
